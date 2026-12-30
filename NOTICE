@@ -1,0 +1,11 @@
+HamLab Pico WinKeyer
+Copyright 2026 DL2DBG
+
+Original project code is provided under the Apache License, Version 2.0.
+The application builds with the Zephyr RTOS and the Raspberry Pi Pico HAL.
+Their authors retain their respective copyrights and license terms.
+Zephyr Project: https://github.com/zephyrproject-rtos/zephyr
+Raspberry Pi Pico HAL: https://github.com/zephyrproject-rtos/hal_rpi_pico
+
+This independent amateur radio project is not affiliated with K1EL.
+The WinKey interface implements a subset of protocol commands.

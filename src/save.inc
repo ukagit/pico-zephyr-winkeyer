@@ -1,5 +1,5 @@
 /* Two alternating 4 KiB sectors at the end of the original 2 MiB Pico.
- * Never erase an unrecognized sector. No writes on boot or host commands. */
+ * Normal saves never erase unrecognized sectors. No writes on boot or host commands. */
 #ifdef __ZEPHYR__
 #include <zephyr/drivers/flash.h>
 #endif

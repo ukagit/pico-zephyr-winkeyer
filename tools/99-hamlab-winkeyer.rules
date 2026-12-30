@@ -1,0 +1,7 @@
+# HamLab Pico WinKeyer, Linux. Keep default device permissions.
+# Short aliases are for a single connected keyer only.
+# When several are present, use the links ending in the board serial.
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ENV{ID_MODEL}=="HamLab_WinKeyer_DL2DBG", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="hamlab-keyer"
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ENV{ID_MODEL}=="HamLab_WinKeyer_DL2DBG", ENV{ID_USB_INTERFACE_NUM}=="02", SYMLINK+="hamlab-debug"
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ENV{ID_MODEL}=="HamLab_WinKeyer_DL2DBG", ENV{ID_USB_INTERFACE_NUM}=="00", ENV{ID_SERIAL_SHORT}=="?*", SYMLINK+="hamlab-keyer-$env{ID_SERIAL_SHORT}"
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ENV{ID_MODEL}=="HamLab_WinKeyer_DL2DBG", ENV{ID_USB_INTERFACE_NUM}=="02", ENV{ID_SERIAL_SHORT}=="?*", SYMLINK+="hamlab-debug-$env{ID_SERIAL_SHORT}"

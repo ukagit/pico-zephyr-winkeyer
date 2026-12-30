@@ -229,6 +229,8 @@ static int start_audio(void)
 #include "display.inc"
 #include "json.inc"
 #include "save.inc"
+#include "flash_ops.inc"
+#include "flash_shell.inc"
 
 /* The counter must keep running until the last DMA transfer completes.
  * CC=0 suppresses all pin transitions without stopping the DREQ source. */
@@ -307,6 +309,8 @@ static void sine_test(void)
 static int command(const struct shell *sh, size_t argc, char **argv)
 {
     const char *op = argv[1];
+    if (!strcmp(op,"flash") || !strcmp(op,"factoryreset"))
+        return flash_command(sh,argc,argv);
     if (strcmp(op,"status")) atomic_set(&oled_activity,1);
     if ((!strcmp(op,"interface") || !strcmp(op,"ptt")) && argc==3) {
         bool is_key=!strcmp(op,"interface");
@@ -363,6 +367,7 @@ static int command(const struct shell *sh, size_t argc, char **argv)
             return -EBUSY;
         }
     } else if (!strcmp(op,"help") || (!strcmp(op,"cmd") && argc==2)) {
+        shell_print(sh,"cw flash | cw factoryreset [confirm] (erase settings only, TX OFF)");
         shell_print(sh,"cw interface winkey/dtr/rts | cw ptt off/dtr/rts | changes reset TX");
         shell_print(sh,"cw cmd <letter>  A/B mode M read W speed F Hz V volume L weight R ratio");
         shell_print(sh,"I TX toggle T tune page O audio master D verbose H reset L/R S save C clear");
@@ -525,7 +530,7 @@ static int command(const struct shell *sh, size_t argc, char **argv)
     }
     return 0;
 }
-SHELL_CMD_ARG_REGISTER(cw, NULL, "help | interface winkey/dtr/rts | ptt off/dtr/rts | sinetest | cmd LETTER | oled on/off/SECONDS | status [json] | clear | output off/buzzer/sine/both | sine on/off | edge 0..10 | volume/sinevol 0..100 | breakin | debug on/off/status [json] | mode a/b | tone Hz | speed WPM | send \"TEXT\" | stop", command, 2, 1);
+SHELL_CMD_ARG_REGISTER(cw, NULL, "help | flash | factoryreset [confirm] | interface winkey/dtr/rts | ptt off/dtr/rts | sinetest | cmd LETTER | oled on/off/SECONDS | status [json] | clear | output off/buzzer/sine/both | sine on/off | edge 0..10 | volume/sinevol 0..100 | breakin | debug on/off/status [json] | mode a/b | tone Hz | speed WPM | send \"TEXT\" | stop", command, 2, 1);
 
 // Absolute deadlines for the complete sequence, including silent intervals.
 static bool hold(struct timing *t, bool on, unsigned units, unsigned wpm,
@@ -765,6 +770,12 @@ int main(void)
         panel_poll();
         if (atomic_get(&shell_letter)) {
             int request=atomic_set(&shell_letter,0);
+            if(request==FLASH_INSPECT || request==FLASH_RESET) {
+                int result=flash_execute(request);
+                atomic_set(&cmd_result,result);
+                k_sem_give(&cmd_ack);
+                continue;
+            }
             if(request>=128) {
                 int rc_cfg=bridge_configure(request&3,(request>>2)&3);
                 atomic_set(&cmd_result,rc_cfg);

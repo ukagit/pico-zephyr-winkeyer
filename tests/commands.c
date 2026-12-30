@@ -17,7 +17,7 @@ static int swapped,audio_route=OUT_BUZZ,volume_pct=70,sine_pct=30,edge_ms=5;
 static int menu_page,notice,notice_start,cmd_char,tx_enabled,local_tone,save_result;
 static int button_count,cancel,active,contact,output,cleared;
 static struct decoder decoder;
-static struct { int menu,hz,mute,weight,swap,tune,count; } host;
+static struct { int menu,hz,mute,weight,swap,tune,count,open; } host;
 static int64_t fake_now;
 #define k_uptime_get() fake_now
 #define k_uptime_get_32() ((uint32_t)fake_now)
@@ -38,12 +38,79 @@ static int released=1;
 #define device_is_ready(x) ((x)==NULL)
 #define __aligned(x) __attribute__((aligned(x)))
 static unsigned char flash[8192];
-#define flash_read(d,a,b,n) (memcpy(b,flash+((a)-SAVE_BASE),n),0)
+static int read_fail=-1,erase_fail=-1,stuck=-1,erases;
+static int mock_read(size_t offset,void *buf,size_t len)
+{
+    assert(offset+len<=sizeof(flash));
+    if((int)offset==read_fail) return -EIO;
+    memcpy(buf,flash+offset,len);
+    return 0;
+}
+static int mock_erase(size_t offset,size_t len)
+{
+    assert((offset==0 || offset==4096) && len==4096);
+    erases++;
+    if((int)offset==erase_fail) return -EIO;
+    memset(flash+offset,255,len);
+    if((int)offset==stuck) flash[offset+4095]=0;
+    return 0;
+}
+#define flash_read(d,a,b,n) mock_read((a)-SAVE_BASE,b,n)
 #define flash_write(d,a,b,n) (memcpy(flash+((a)-SAVE_BASE),b,n),0)
-#define flash_erase(d,a,n) (memset(flash+((a)-SAVE_BASE),255,n),0)
+#define flash_erase(d,a,n) mock_erase((a)-SAVE_BASE,n)
 static int quiet_audio,oled_disabled;
 static void apply_quiet(bool off){quiet_audio=off;}
 #include "../src/save.inc"
+#include "../src/flash_ops.inc"
+static int key_down,ptt_down,dma_running,key_line,safety_pending,ready=1;
+static int shell_letter,cmd_result;
+#define atomic_cas(p,a,b) (*(p)==(a)?(*(p)=(b),1):0)
+struct shell {int id;};
+#define shell_print(sh,...) do{(void)(sh);printf(__VA_ARGS__);puts("");}while(0)
+#define shell_error shell_print
+#define k_sem_reset(x) ((void)0)
+static int mock_take(void);
+#define k_sem_take(x,t) mock_take()
+#include "../src/flash_shell.inc"
+static int mock_take(void)
+{
+    int req=shell_letter;
+    shell_letter=0;
+    cmd_result=flash_execute(req);
+    return 0;
+}
+static void test_reset(void)
+{
+    char *args[]={"cw","factoryreset","confirm"};
+    erases=0;
+    assert(flash_command(NULL,2,args)==-EINVAL);
+    assert(flash_request(3,"factoryreset","CONFIRM")==-EINVAL);
+    assert(flash_request(3,"flash","confirm")==-EINVAL);
+    assert(flash_execute(FLASH_INSPECT)==0);
+    assert(slots[0].state==SLOT_FOREIGN && slots[1].state==SLOT_VALID);
+    assert(!erases && save_result==-EEXIST);
+    int *locks[]={&host.menu,&host.tune,&host.count,&host.open,&contact,&key_down,
+        &ptt_down,&dma_running,&key_line,&safety_pending,&tx_enabled,&active};
+    for(size_t i=0;i<sizeof(locks)/sizeof(*locks);i++){
+        *locks[i]=1;assert(flash_command(NULL,3,args)==-EBUSY);*locks[i]=0;
+    }
+    read_fail=4096;
+    assert(flash_command(NULL,3,args)==-EIO && !erases);
+    read_fail=-1;stuck=0;
+    assert(flash_command(NULL,3,args)==-EIO && erases==1);
+    assert(save_current()==-EIO);
+    stuck=-1;erase_fail=4096;
+    assert(flash_command(NULL,3,args)==-EIO);
+    assert(!inspect_settings() && slots[0].state==SLOT_EMPTY && slots[1].state==SLOT_VALID);
+    erase_fail=-1;
+    assert(!flash_command(NULL,3,args) && !save_result && newest==-1 && !save_seq);
+    for(size_t j=0;j<sizeof(flash);j++) assert(flash[j]==255);
+    erases=0;
+    assert(!flash_command(NULL,3,args) && !erases);
+    args[1]="flash";assert(!flash_command(NULL,2,args) && !erases);
+    speed=18;assert(!save_current());speed=36;
+    assert(!restore_settings() && speed==18 && newest==0 && save_seq==1);
+}
 #include "../src/values.inc"
 static void toggle_tx(void){tx_enabled=!tx_enabled;}
 #include "../src/commands.inc"
@@ -101,6 +168,7 @@ int main(void)
     cmd('S');speed=21;cmd('S');speed=25;cmd('S');
     quiet_audio=oled_disabled=0;speed=20;tx_enabled=0;assert(!restore_settings() && speed==25 && !tx_enabled);
     assert(quiet_audio && oled_disabled);
-    flash[0]=0;assert(restore_settings()==-EEXIST && speed==21);
+    flash[0]=0;save_result=restore_settings();assert(save_result==-EEXIST && speed==21);
     assert(save_current()==-EEXIST);
+    test_reset();
 }

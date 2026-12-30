@@ -1,6 +1,6 @@
-# HamLab 0.8.3 – Bedienung am Paddle
+# HamLab 1.0.0 – Bedienung am Paddle
 
-[Vier Ausbaustufen, Schaltplan und Bedienung](README.md)
+[Vier Ausbaustufen, Schaltplan und Bedienung](README.de.md)
 
 Ab 0.8.3 prüft der Keyer beim Start einmal die OLED-Adressen 0x3C und
 0x3D an GP4/GP5. Ohne Antwort zeigt cw status ABSENT. cw oled off
@@ -73,6 +73,17 @@ messen. Für den Anschluss an ein Funkgerät einen Tasttreiber verwenden.
 Die Fünf-Sekunden-Grenze gilt nur für lokales T. CMD-Quittungen tasten
 GP15 nicht. Keine direkte Verbindung zum Transceiver.
 
+## Einstellungsspeicher prüfen und zurücksetzen
+
+Bei `flash=-17` hat der Pico Daten gefunden, die er nicht als eigenen gültigen Einstellungsblock erkennt. Das können Reste einer anderen Firmware oder beschädigte Einstellungen sein. Der Keyer läuft weiter. Normales Speichern bleibt gesperrt.
+
+1. Am originalen Pico mit 2 MiB Flash das Funkgerät abstecken, WinKey-Programme schließen und den Keyer in Ruhe lassen. Auf dem Diagnoseport `cw status` prüfen. Für den Reset müssen `interface=winkey`, `WK open=0` und `CMD TX=0` gelten.
+2. **Nur lesen** mit `cw flash`. A beginnt bei `0x1FE000`, B bei `0x1FF000`. EMPTY bedeutet leer, VALID gültige Einstellungen, FOREIGN unbekannte oder beschädigte Daten, ERROR einen Lesefehler. Bei ERROR zuerst die Ursache klären.
+3. `cw factoryreset` zeigt nur einen Hinweis. **Nur wenn die Daten entbehrlich oder gesichert sind**, löscht `cw factoryreset confirm` den Inhalt beider Einstellungssektoren einschließlich unbekannter Daten. Die Versorgung dabei nicht unterbrechen.
+4. Mit `cw flash` beide Sektoren auf EMPTY prüfen. Für Werkseinstellungen den Pico neu starten, ohne vorher S zu geben. Bis dahin bleiben die bisherigen Werte im RAM. Nach dem Neustart `cw status` prüfen. Mit `cw cmd s` lassen sich die gewünschten Werte erneut speichern.
+
+Leere Sektoren werden übersprungen. Der Keyer liest beide Blöcke vor dem Löschen und kontrolliert danach jedes gelöschte Byte. Bei einem Fehler kann ein Sektor bereits leer sein. Dann erneut `cw flash` prüfen. Der Vorgang ist kein vollständiges Löschen des Pico.
+
 ## Speichern und USB
 
 Nur S schreibt. Der Code verwendet die letzten 8192 Byte des 2-MiB-Pico
@@ -98,7 +109,7 @@ Mit cw debug on sieht man bei 19 WPM und Minimum 10 die Meldung TX 89.
 
 ## Historische Hinweise
 
-Die nachfolgenden Entwicklungsnotizen beschreiben die jeweilige ältere Firmware. Für 0.8.3 gilt die README.
+Die nachfolgenden Entwicklungsnotizen beschreiben die jeweilige ältere Firmware. Für 1.0.0 gilt die README.
 
 ## 0.7.5 – Shell, OLED und Mithörton
 

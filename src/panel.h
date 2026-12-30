@@ -1,5 +1,5 @@
 #pragma once
-#define HAMLAB_VERSION "0.8.3"
+#define HAMLAB_VERSION "1.0.0"
 #include <stdint.h>
 #include <string.h>
 #include <stdbool.h>
