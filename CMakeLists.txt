@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20.0)
+list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/commands.conf")
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(hamlab_winkeyer)
+target_sources(app PRIVATE src/main.c src/morse.c src/usb_dual.c)
+
+set(HAMLAB_PWM_HZ "125000" CACHE STRING "GP10 PWM carrier (31250, 62500, 125000)")
+if(NOT HAMLAB_PWM_HZ MATCHES "^(31250|62500|125000)$")
+  message(FATAL_ERROR "HAMLAB_PWM_HZ must be 31250, 62500 or 125000")
+endif()
+target_compile_definitions(app PRIVATE HAMLAB_PWM_HZ=${HAMLAB_PWM_HZ})

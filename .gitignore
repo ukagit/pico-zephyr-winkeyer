@@ -1,0 +1,24 @@
+/build*/
+
+# Zephyr Build
+/build*/
+*.o
+*.elf
+*.map
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor und Sicherungen
+*.swp
+*.bak
+*~
+
+# Patch-Reste
+*.orig
+*.rej
+*.patch
+
+# Download-Protokolle
+wget-log*

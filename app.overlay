@@ -1,0 +1,59 @@
+/ {
+    chosen {
+        zephyr,console = &diag;
+        zephyr,shell-uart = &diag;
+    };
+};
+
+&zephyr_udc0 {
+    status = "okay";
+    wk: cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+    diag: cdc_acm_uart1 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};
+
+&pinctrl {
+    ham_tone: ham-tone {
+        group1 {
+            pinmux = <PWM_6A_P12 PWM_5A_P10>;
+        };
+    };
+};
+
+&{/soc/pwm@40050000} {
+    status = "okay";
+    pinctrl-0 = <&ham_tone>;
+    pinctrl-names = "default";
+    divider-int-5 = <1>;
+    divider-int-6 = <16>;
+};
+
+
+&pinctrl {
+    ham_i2c: ham-i2c {
+        group1 {
+            pinmux = <I2C0_SDA_P4>,
+                     <I2C0_SCL_P5>;
+            bias-pull-up;
+            input-enable;
+            input-schmitt-enable;
+        };
+    };
+};
+
+&i2c0 {
+    status = "okay";
+    pinctrl-0 = <&ham_i2c>;
+    pinctrl-names = "default";
+    clock-frequency = <100000>;
+};
+
+/* GP0 and GP1 belong to I2C. Console and shell stay on USB. */
+&uart0 {
+    status = "disabled";
+};
+
+&wdt0 { status = "okay"; };
