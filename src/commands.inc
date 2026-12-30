@@ -25,7 +25,7 @@ static void change_page(int page)
 /* Morse confirmations are local only. Do not feed the USB text parser. */
 static void confirmation(const char *text)
 {
-    if(!text) return;
+    if(!text || atomic_get(&quiet_audio)) return;
     bool prev=host.menu;
     host.menu=true;
     unsigned unit=1200/current_speed();
@@ -81,11 +81,12 @@ static void menu_letter(char c)
         finish_cmd('M',atomic_get(&mode_b)?"B":"A");break;
     case 'O':
         if(!query) {
-            host.mute=!atomic_get(&muted);
+            host.mute=!atomic_get(&quiet_audio);
+            apply_quiet(host.mute);
             if(!atomic_get(&pitch)) { host.hz=700; atomic_set(&pitch,700); }
             atomic_set(&muted,host.mute);
         }
-        finish_cmd('O',atomic_get(&muted)?"OFF":"ON");break;
+        finish_cmd('O',atomic_get(&quiet_audio)?"OFF":"ON");break;
     case 'D':
         if(!query) atomic_set(&verbose_code,!atomic_get(&verbose_code));
         finish_cmd('D',atomic_get(&verbose_code)?"ON":"OFF");break;

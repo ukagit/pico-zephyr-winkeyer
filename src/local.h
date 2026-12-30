@@ -33,6 +33,8 @@ static inline bool can_query(char c)
 {
     return c && strchr("MFVLRWODI",c);
 }
+/* Two flags in the existing zero-initialized byte. Old settings remain valid. */
+enum { NO_OLED=1, QUIET_AUDIO=2 };
 struct saved_values {
     uint32_t magic,seq;
     uint16_t hz;

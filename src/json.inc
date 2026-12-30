@@ -8,6 +8,7 @@ static int status_json(char *buf,size_t len)
         "\"tx\":%s,\"gp15_enabled\":%s,\"busy\":%s,\"key_down\":%s,"
         "\"tone\":%d,\"volume\":%d,\"sinevol\":%d,\"output\":\"%s\","
         "\"muted\":%s,\"winkey\":%s,\"oled_asleep\":%s,"
+        "\"audio_master\":%s,\"oled_mode\":\"%s\","
         "\"interface\":\"%s\",\"ptt_line\":\"%s\",\"ptt\":%s,\"armed\":%s}",
         (int)atomic_get(&speed),atomic_get(&mode_b)?"B":"A",
         json_bool(atomic_get(&tx_enabled)),json_bool(1),
@@ -16,6 +17,7 @@ static int status_json(char *buf,size_t len)
         route_name(route),
         json_bool(atomic_get(&muted)),json_bool(atomic_get(&connected)),
         json_bool(atomic_get(&oled_asleep)),
+        json_bool(!atomic_get(&quiet_audio)),oled_state(),
         line_name(atomic_get(&key_line),true),line_name(atomic_get(&ptt_line),false),
         json_bool(atomic_get(&ptt_down)),json_bool(atomic_get(&br_armed)));
 }

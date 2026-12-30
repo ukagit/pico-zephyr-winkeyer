@@ -41,6 +41,8 @@ static unsigned char flash[8192];
 #define flash_read(d,a,b,n) (memcpy(b,flash+((a)-SAVE_BASE),n),0)
 #define flash_write(d,a,b,n) (memcpy(flash+((a)-SAVE_BASE),b,n),0)
 #define flash_erase(d,a,n) (memset(flash+((a)-SAVE_BASE),255,n),0)
+static int quiet_audio,oled_disabled;
+static void apply_quiet(bool off){quiet_audio=off;}
 #include "../src/save.inc"
 #include "../src/values.inc"
 static void toggle_tx(void){tx_enabled=!tx_enabled;}
@@ -82,7 +84,10 @@ int main(void)
         cmd('?');menu_letter(*p);assert(notice==*p && !host.menu);
     }
     assert(!muted && !tx_enabled && !verbose_code);
-    cmd('O');cmd('D');assert(muted && verbose_code);
+    cmd('O');cmd('D');assert(muted && verbose_code && quiet_audio);
+    cmd('O');assert(!muted && !quiet_audio);
+    cmd('O');assert(quiet_audio);
+    oled_disabled=1;
     ratio10=40;weighting=42;cmd('H');assert(ratio10==30 && weighting==50);
     cmd('/');assert(notice=='/');
     cmd('C');assert(cleared);cmd('X');assert(!host.menu);
@@ -94,7 +99,8 @@ int main(void)
     fake_now+=5001;panel_poll();assert(!output && !host.menu && wait_release);
     contact=0;
     cmd('S');speed=21;cmd('S');speed=25;cmd('S');
-    speed=20;tx_enabled=0;assert(!restore_settings() && speed==25 && !tx_enabled);
+    quiet_audio=oled_disabled=0;speed=20;tx_enabled=0;assert(!restore_settings() && speed==25 && !tx_enabled);
+    assert(quiet_audio && oled_disabled);
     flash[0]=0;assert(restore_settings()==-EEXIST && speed==21);
     assert(save_current()==-EEXIST);
 }

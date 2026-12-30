@@ -1,11 +1,20 @@
 /* Included by main.c after the shared atomic settings. All I2C runs here. */
+#ifdef __ZEPHYR__
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/sys/printk.h>
+#endif
 static const struct device *const bus0=DEVICE_DT_GET(DT_NODELABEL(i2c0));
 static atomic_t oled_activity, oled_asleep, key_down;
 K_SEM_DEFINE(oled_change,0,1);
+static atomic_t oled_addr, oled_disabled, oled_probe, oled_missing;
+static const char *oled_state(void)
+{
+    if(atomic_get(&oled_disabled)) return "OFF";
+    if(atomic_get(&oled_missing)) return "ABSENT";
+    return atomic_get(&oled_addr)?"ON":"PROBING";
+}
 static atomic_t oled_timeout=ATOMIC_INIT(60);
-static atomic_t oled_addr, oled_error, menu_page, button_count, cmd_char;
+static atomic_t oled_error, menu_page, button_count, cmd_char;
 K_MSGQ_DEFINE(screen_queue, 1, 96, 1);
 static void screen_char(char c)
 {
@@ -56,7 +65,7 @@ static void local_screen(uint8_t *frame,int page,int wpm,char mode)
         snprintk(line,sizeof(line),"%c W%d TX %s",mode,wpm,tx);
         draw_ticker(frame,line);
         snprintk(line,sizeof(line),"F%d V%d O%d D%d",local_number('F'),local_number('V'),
-                 !atomic_get(&muted),(int)atomic_get(&verbose_code));
+                 !atomic_get(&quiet_audio),(int)atomic_get(&verbose_code));
         draw_ticker(frame+256,line);
         local_value(value,sizeof(value),'R');
         snprintk(line,sizeof(line),"L%d R%s",local_number('L'),value);
@@ -66,7 +75,7 @@ static void local_screen(uint8_t *frame,int page,int wpm,char mode)
         draw_ticker(frame+128,"CMD  DL2DBG");
         switch(msg) {
         case 'M':snprintk(line,sizeof(line),"IAMBIC %c",mode);break;
-        case 'O':snprintk(line,sizeof(line),"TONE %s",atomic_get(&muted)?"OFF":"ON");break;
+        case 'O':snprintk(line,sizeof(line),"TONE %s",atomic_get(&quiet_audio)?"OFF":"ON");break;
         case 'D':snprintk(line,sizeof(line),"VERBOSE %s",atomic_get(&verbose_code)?"ON":"OFF");break;
         case 'I':snprintk(line,sizeof(line),"TX %s %s",tx,"GP15");break;
         case 'S':snprintk(line,sizeof(line),"SAVE %s",atomic_get(&save_result)?"ERROR":"OK");break;
@@ -82,6 +91,7 @@ static void local_screen(uint8_t *frame,int page,int wpm,char mode)
 
 static void screen_thread(void *a,void *b,void *c)
 {
+    (void)a; (void)b; (void)c;
     static uint8_t frame[1024], old[1024];
     char history[31]={0}, line[32], ch;
     unsigned addr=0;
@@ -93,6 +103,28 @@ static void screen_thread(void *a,void *b,void *c)
     for (;;) {
         while (!k_msgq_get(&screen_queue,&ch,K_NO_WAIT)) append_text(history,ch);
         int rc=0;
+        if(atomic_get(&oled_disabled)) {
+            if(addr) {
+                const uint8_t off[]={0,0xae};
+                rc=i2c_write(bus0,off,sizeof(off),addr);
+            }
+            addr=0;
+            atomic_clear(&oled_addr);
+            atomic_clear(&oled_missing);
+            atomic_set(&oled_error,rc);
+            atomic_set(&oled_asleep,1);
+            intro=false;
+            k_sem_take(&oled_change,K_FOREVER);
+            continue;
+        }
+        if(atomic_set(&oled_probe,0)) {
+            atomic_clear(&oled_missing);
+            if(!addr) intro=false;
+        }
+        if(atomic_get(&oled_missing)) {
+            k_sem_take(&oled_change,K_FOREVER);
+            continue;
+        }
         bool first_frame=!addr;
         if (first_frame) {
             if (!device_is_ready(bus0)) rc=-ENODEV;
@@ -102,7 +134,13 @@ static void screen_thread(void *a,void *b,void *c)
                 if(rc) { addr=0x3d; rc=screen_init(addr); }
             }
             if(rc) {
-                addr=0; atomic_set(&oled_error,rc); k_msleep(2000); continue;
+                addr=0;
+                atomic_clear(&oled_addr);
+                atomic_set(&oled_error,rc);
+                atomic_set(&oled_missing,1);
+                atomic_set(&oled_asleep,1);
+                intro=false;
+                continue;
             }
             if(intro) boot_start=k_uptime_get();
             atomic_clear(&oled_asleep);
@@ -124,7 +162,8 @@ static void screen_thread(void *a,void *b,void *c)
             rc=i2c_write(bus0,power,sizeof(power),addr);
             if(rc) {
                 addr=0; atomic_clear(&oled_addr); atomic_set(&oled_error,rc);
-                k_msleep(1000); continue;
+                atomic_set(&oled_missing,1); atomic_set(&oled_asleep,1);
+                continue;
             }
             atomic_set(&oled_asleep,sleep_now);
         }
@@ -162,7 +201,7 @@ static void screen_thread(void *a,void *b,void *c)
         }
         atomic_set(&oled_addr,addr);
         atomic_set(&oled_error,rc);
-        if(rc) k_msleep(2000);
+        if(rc) { atomic_set(&oled_missing,1); atomic_set(&oled_asleep,1); }
         else k_sem_take(&oled_change,K_MSEC(80));
     }
 }

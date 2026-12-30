@@ -183,6 +183,7 @@ static volatile bool measure_enabled;
  * GP13 and GP11 are not muxed to PWM. GP10 uses PWM-paced DMA. */
 #define HAM_PWM DT_INST(0, raspberrypi_pico_pwm)
 #define HAM_REG(reg) (DT_REG_ADDR(HAM_PWM) + PWM_##reg##_OFFSET)
+static atomic_t quiet_audio;
 static atomic_t audio_route = ATOMIC_INIT(OUT_BUZZ);
 static atomic_t edge_ms = ATOMIC_INIT(5);
 static atomic_t volume_pct = ATOMIC_INIT(100), sine_pct = ATOMIC_INIT(30);
@@ -194,6 +195,8 @@ static int center10;
 static bool buzz_ready;
 
 
+static volatile bool dma_running;
+#include "audio_switch.inc"
 #include "sine_dma.inc"
 
 static void buzzer(unsigned hz,unsigned pct)
@@ -219,7 +222,7 @@ static int start_audio(void)
     if (center10<2) return -EIO;
     int dma_rc=init_sine_dma();
     if(dma_rc) { center10=0; atomic_set(&pwm_error,dma_rc); }
-    else sys_write32(idle_level(atomic_get(&audio_route),center10),HAM_REG(CH5_CC));
+    else sys_write32(idle_level(effective_route(),center10),HAM_REG(CH5_CC));
     return 0;
 }
 
@@ -234,6 +237,7 @@ static int select_audio(unsigned route)
     if(!atomic_get(&ready) || ((route & OUT_SINE) && !center10)) return -ENODEV;
     unsigned int lock=irq_lock();
     atomic_set(&audio_route,route);
+    route=effective_route();
     if(!(route & OUT_BUZZ)) sys_write32(0,HAM_REG(CH6_CC));
     if(!(route & OUT_SINE)) gate=false;
     if(center10 && !dma_running)
@@ -248,7 +252,7 @@ static void sine_output(bool sine,unsigned hz,unsigned pct)
     uint32_t edge=edge_step(atomic_get(&edge_ms));
     int gain=center10*(int)pct/100;
     unsigned int lock=irq_lock();
-    if (sine && (atomic_get(&audio_route)&OUT_SINE)) {
+    if (sine && (effective_route()&OUT_SINE)) {
         dds_step=step;
         ramp_step=edge;
         sine_gain=gain;
@@ -271,7 +275,7 @@ static void key_output(bool on)
     unsigned hz = atomic_get(&pitch);
     if (host.menu && !hz) hz=700;
     bool enable = on && hz && (host.menu || !atomic_get(&muted));
-    unsigned route=atomic_get(&audio_route);
+    unsigned route=effective_route();
     buzzer(enable && (route & OUT_BUZZ) ? hz : 0,atomic_get(&volume_pct));
     if (!center10) return;
     unsigned pct=atomic_get(&sine_pct);
@@ -291,7 +295,7 @@ static void sine_test(void)
     sine_output(true,hz,pct);
     int64_t end=k_uptime_get()+3000;
     while(k_uptime_get()<end && !atomic_get(&cancel) && !keys() &&
-          (atomic_get(&audio_route)&OUT_SINE)) {
+          (effective_route()&OUT_SINE)) {
         service_usb();
         k_msleep(1);
     }
@@ -324,6 +328,14 @@ static int command(const struct shell *sh, size_t argc, char **argv)
         if(atomic_get(&cmd_result)) return -EBUSY;
         shell_print(sh,"interface=%s ptt=%s TX OFF",line_name(key,true),line_name(ptt,false));
     } else if (!strcmp(op,"oled") && argc==3) {
+        if(!strcmp(argv[2],"off") || !strcmp(argv[2],"on")) {
+            bool off=!strcmp(argv[2],"off");
+            atomic_set(&oled_disabled,off);
+            if(!off) atomic_set(&oled_probe,1);
+            k_sem_give(&oled_change);
+            shell_print(sh,"OLED %s",off?"OFF":"ON (probe requested)");
+            return 0;
+        }
         char *end;
         long sec=strtol(argv[2],&end,10);
         if (!*argv[2] || *end || sec<0 || sec>86400) return -EINVAL;
@@ -353,8 +365,8 @@ static int command(const struct shell *sh, size_t argc, char **argv)
     } else if (!strcmp(op,"help") || (!strcmp(op,"cmd") && argc==2)) {
         shell_print(sh,"cw interface winkey/dtr/rts | cw ptt off/dtr/rts | changes reset TX");
         shell_print(sh,"cw cmd <letter>  A/B mode M read W speed F Hz V volume L weight R ratio");
-        shell_print(sh,"I TX toggle T tune page O sound D verbose H reset L/R S save C clear");
-        shell_print(sh,"/ overview ? query X exit | cw oled 0..86400 (seconds)");
+        shell_print(sh,"I TX toggle T tune page O audio master D verbose H reset L/R S save C clear");
+        shell_print(sh,"/ overview ? query X exit | cw oled on/off/0..86400 (seconds)");
         shell_print(sh,"cw status [json] | sinetest | mode a/b | speed 5..60 | tone 0/200..1500 | output off/buzzer/sine/both | sine on/off");
         shell_print(sh,"cw volume/sinevol 0..100 | edge 0..10 | clear | send TEXT | stop | debug on/off/status | breakin");
     } else if (!strcmp(op, "clear")) {
@@ -415,7 +427,7 @@ static int command(const struct shell *sh, size_t argc, char **argv)
             line_name(atomic_get(&key_line),true),line_name(atomic_get(&ptt_line),false),
             !!(lines&BR_DTR),!!(lines&BR_RTS),!!atomic_get(&br_valid_usb),
             !!atomic_get(&br_armed),!!atomic_get(&ptt_down),(int)atomic_get(&br_timeouts));
-        if(!center10 || (!(atomic_get(&audio_route)&OUT_SINE) && !dma_running))
+        if(!center10 || (!(effective_route()&OUT_SINE) && !dma_running))
             shell_print(sh,"GP10 carrier OFF");
         else shell_print(sh,"GP10 PWM=%u Hz DDS=%u Hz DMA=%u words/block",
                     (unsigned)HAMLAB_PWM_HZ,AUDIO_RATE,SINE_WORDS);
@@ -426,6 +438,8 @@ static int command(const struct shell *sh, size_t argc, char **argv)
                     (int)atomic_get(&tx_enabled),"GP15",
                     (int)atomic_get(&ratio10),(int)atomic_get(&verbose_code),
                     (int)atomic_get(&save_result));
+        shell_print(sh,"OLED mode=%s | Audio master=%s",
+                    oled_state(),atomic_get(&quiet_audio)?"OFF":"ON");
         shell_print(sh,"OLED timeout=%d s asleep=%d",(int)atomic_get(&oled_timeout),(int)atomic_get(&oled_asleep));
         shell_print(sh, "OLED 128x64=0x%02x err=%d GP2=%d presses=%d page=%s",
                     (unsigned)atomic_get(&oled_addr),(int)atomic_get(&oled_error),
@@ -483,8 +497,8 @@ static int command(const struct shell *sh, size_t argc, char **argv)
         atomic_set(&cancel, 1);
     } else if (!strcmp(op,"sinetest") && argc==2) {
         if(!atomic_get(&ready) || !center10) return -ENODEV;
-        if(!(atomic_get(&audio_route)&OUT_SINE)) {
-            shell_error(sh,"GP10 offline. Enable with cw sine on");
+        if(!(effective_route()&OUT_SINE)) {
+            shell_error(sh,"GP10 offline. Check cw cmd o and cw sine on");
             return -EACCES;
         }
         if(!atomic_get(&pitch) || !atomic_get(&sine_pct)) return -EINVAL;
@@ -511,7 +525,7 @@ static int command(const struct shell *sh, size_t argc, char **argv)
     }
     return 0;
 }
-SHELL_CMD_ARG_REGISTER(cw, NULL, "help | interface winkey/dtr/rts | ptt off/dtr/rts | sinetest | cmd LETTER | oled SECONDS | status [json] | clear | output off/buzzer/sine/both | sine on/off | edge 0..10 | volume/sinevol 0..100 | breakin | debug on/off/status [json] | mode a/b | tone Hz | speed WPM | send \"TEXT\" | stop", command, 2, 1);
+SHELL_CMD_ARG_REGISTER(cw, NULL, "help | interface winkey/dtr/rts | ptt off/dtr/rts | sinetest | cmd LETTER | oled on/off/SECONDS | status [json] | clear | output off/buzzer/sine/both | sine on/off | edge 0..10 | volume/sinevol 0..100 | breakin | debug on/off/status [json] | mode a/b | tone Hz | speed WPM | send \"TEXT\" | stop", command, 2, 1);
 
 // Absolute deadlines for the complete sequence, including silent intervals.
 static bool hold(struct timing *t, bool on, unsigned units, unsigned wpm,

@@ -1,6 +1,16 @@
-# HamLab 0.7.7 – Bedienung am Paddle
+# HamLab 0.8.3 – Bedienung am Paddle
 
-GP2 im Leerlauf halten. CMD öffnet nach 600 ms bei noch gedrücktem Taster. Dann loslassen. Wenn CMD erscheint, genau
+[Vier Ausbaustufen, Schaltplan und Bedienung](README.md)
+
+Ab 0.8.3 prüft der Keyer beim Start einmal die OLED-Adressen 0x3C und
+0x3D an GP4/GP5. Ohne Antwort zeigt cw status ABSENT. cw oled off
+sperrt die Anzeige, cw oled on gibt sie frei und sucht bei Bedarf neu.
+cw oled 0 deaktiviert dagegen nur den Ruhetimer. cw cmd o schaltet beide
+Audioausgänge gemeinsam um, ohne die Tonwegauswahl zu vergessen.
+cw cmd s speichert beide Schalter. Bei Audio master=OFF gilt nach dem
+Ausklingen GP10 carrier OFF. Die TX-Freigabe bleibt unverändert.
+
+GP2 im Leerlauf drücken und halten. CMD öffnet nach 600 ms bei noch gedrücktem Taster. Dann loslassen. Wenn CMD erscheint, genau
 einen Buchstaben morsen und beide Paddles loslassen. Nach der Zeichenpause
 wertet der Pico den Befehl aus. Ein Fragezeichen in der Kopfzeile bedeutet
 eine ungültige Eingabe. Dann erneut geben. Nach 10 Sekunden ohne Eingabe
@@ -17,7 +27,7 @@ Für einen neuen Befehl GP2 erneut lang drücken.
 | A / B | Iambic A bzw. B wählen |
 | M | Aktuellen Modus anzeigen und als A oder B morsen |
 | H | Gewichtung 50 %, Verhältnis 3,0 |
-| O | Mithörton im Betrieb umschalten. CMD bleibt hörbar, sofern die Lautstärke ausreicht |
+| O | Audio-Hauptschalter. OFF sperrt auch Quittungen, Sinustest und GP10-Träger |
 | D | Unbekannte Zeichen im Betrieb auf dem OLED als Punkt-Strich-Folge zwischen Schrägstrichen anzeigen, maximal sechs Elemente |
 | / | Übersicht der aktuellen Werte |
 | S | Aktuelle Werte im Flash sichern. SAVE OK oder SAVE ERROR beachten |
@@ -85,6 +95,10 @@ bei offener WinKey-Sitzung. PC-Vorgaben werden nicht zurückgesendet.
 Für 10 bis 50 WPM in flwkey Min WPM 10 und Rng WPM 40 wählen.
 Außerhalb des eingestellten Bereichs bleibt eine Änderung lokal.
 Mit cw debug on sieht man bei 19 WPM und Minimum 10 die Meldung TX 89.
+
+## Historische Hinweise
+
+Die nachfolgenden Entwicklungsnotizen beschreiben die jeweilige ältere Firmware. Für 0.8.3 gilt die README.
 
 ## 0.7.5 – Shell, OLED und Mithörton
 

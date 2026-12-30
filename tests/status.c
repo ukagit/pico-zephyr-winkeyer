@@ -8,6 +8,8 @@ static int audio_route=OUT_BUZZ,speed=18,mode_b,tx_enabled,active,key_down;
 static int pitch=700,volume_pct=100,sine_pct=30,muted,connected=1,oled_asleep;
 #include "../src/bridge.h"
 static int key_line,ptt_line,ptt_down,br_armed;
+static int quiet_audio;
+static const char *oled_state(void){ return "ABSENT"; }
 #include "../src/json.inc"
 int main(void)
 {

@@ -41,6 +41,8 @@ static int restore_settings(void)
     }
     if(newest<0) return error;
     const struct saved_values *s=&v[newest];
+    atomic_set(&oled_disabled,!!(s->reserved & NO_OLED));
+    atomic_set(&quiet_audio,!!(s->reserved & QUIET_AUDIO));
     set_speed(s->wpm); set_mode(s->mode);
     atomic_set(&pitch,s->hz); atomic_set(&muted,s->mute);
     atomic_set(&weighting,s->weight); atomic_set(&ratio10,s->ratio);
@@ -54,6 +56,8 @@ static int save_current(void)
 {
     if(atomic_get(&save_result)<0) return atomic_get(&save_result);
     struct saved_values v={
+        .reserved=(atomic_get(&oled_disabled)?NO_OLED:0) |
+                  (atomic_get(&quiet_audio)?QUIET_AUDIO:0),
         .magic=0x484b0701,.seq=save_seq+1,.hz=atomic_get(&pitch),
         .wpm=current_speed(),.mode=atomic_get(&mode_b),.weight=atomic_get(&weighting),
         .ratio=atomic_get(&ratio10),.buzz=atomic_get(&volume_pct),.sine=atomic_get(&sine_pct),

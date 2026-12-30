@@ -21,7 +21,7 @@
                           (AUDIO_CTRL_CH << DMA_CH0_CTRL_TRIG_CHAIN_TO_LSB))
 static uint32_t sine_buf[2][SINE_WORDS] __aligned(4);
 static volatile uint32_t next_addr;
-static volatile bool dma_running, draining;
+static volatile bool draining;
 static volatile unsigned dma_restarts;
 
 static inline void publish_block(unsigned index)
@@ -55,7 +55,7 @@ static void sine_dma_irq(const void *arg)
         dma_running=false;
         if(!draining) dma_restarts++;
         if(gate || sine_osc.ramp) sine_start();
-        else sys_write32(idle_level(atomic_get(&audio_route),center10),HAM_REG(CH5_CC));
+        else sys_write32(idle_level(effective_route(),center10),HAM_REG(CH5_CC));
         return;
     }
     if(measure_enabled)
