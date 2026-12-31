@@ -10,6 +10,8 @@ static void sync_settings(const struct host *h) { (void)h; }
 int main(void)
 {
     struct host h={0};
+    h.echo=true; host_echo(&h, 32); host_echo(&h, 32); host_echo(&h, 65);
+    h.echo=false; host_echo(&h, 66); assert(n==1 && out[0]==65); n=0;
 #define put(b) parse_byte(&h,b)
     put('Q'); assert(!h.count);
     put(0);put(4);put(0xa5);assert(out[0]==0xa5);

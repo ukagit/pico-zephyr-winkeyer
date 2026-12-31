@@ -699,7 +699,7 @@ static void send_host(void)
             }
         }
         screen_char(c);
-        if (host.echo) reply(c);
+        host_echo(&host, c);
     }
 done:
     key_output(false);

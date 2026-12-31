@@ -17,6 +17,11 @@ struct host {
 };
 static bool tune_allowed(void);
 static void reply(uint8_t b);
+static inline void host_echo(const struct host *h, uint8_t c)
+{
+    /* WinKey serial echo excludes word spaces. */
+    if (h->echo && c != 0x20) reply(c);
+}
 static unsigned current_speed(void);
 static void set_speed(unsigned w);
 static void set_mode(bool b);

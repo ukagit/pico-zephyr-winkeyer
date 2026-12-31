@@ -1,4 +1,4 @@
-"""HamLab 0.3.3 loop test. Run on the WinKey port only."""
+"""HamLab 1.0.1 loop test. Run on the WinKey port only."""
 import sys
 import time
 import serial
@@ -27,10 +27,10 @@ with serial.Serial(port, 1200, timeout=2, write_timeout=2, exclusive=True) as s:
         s.write(b"\x0a")
         expect(b"\xc0")
         print("Abbruch OK")
-        text = b"CQ DL2DBG"
+        text = b"CQ  DL2DBG"
         s.write(text)
         expect(b"\xc4")
-        for char in text:
+        for char in text.replace(b" ", b""):
             expect(bytes([char]))
             print(chr(char), end="", flush=True)
         expect(b"\xc0")
