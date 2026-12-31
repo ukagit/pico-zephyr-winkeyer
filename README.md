@@ -12,6 +12,10 @@ Start with a bare Pico. Send **TEST** from a terminal and watch the onboard LED.
 
 > The drawings show the prototype. The PC817 input LED needs a suitable series resistor omitted from the drawing. The optional second isolator for PTT is also omitted. Verify the radio's input ratings and polarity before connecting it. Never wire a radio keying voltage directly to a GPIO.
 
+![HamLab Pico WinKeyer](docs/hardware1.jpeg)
+
+![HamLab Pico WinKeyer Hardware](docs/hardware2.jpeg)
+
 ## 1 · Getting on the air
 
 ### Choose the hardware you need
