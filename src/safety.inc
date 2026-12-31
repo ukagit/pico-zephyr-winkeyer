@@ -55,7 +55,7 @@ void hamlab_usb_lost(void)
 static void safe_drive(unsigned pin,bool high)
 {
     unsigned lock=irq_lock();
-    high=high && atomic_get(&wdt_ok) && atomic_get(&ready) &&
+    high=high && !atomic_get(&training) && atomic_get(&wdt_ok) && atomic_get(&ready) &&
          atomic_get(&tx_enabled) && !atomic_get(&safety_pending);
     gpio_pin_set_raw(pins,pin,high);
     if(pin==PTT_PIN) atomic_set(&ptt_down,high);
@@ -65,7 +65,7 @@ static void safe_drive(unsigned pin,bool high)
 static void toggle_tx(void)
 {
     unsigned lock=irq_lock();
-    atomic_set(&tx_enabled,atomic_get(&wdt_ok) && atomic_get(&ready) &&
+    atomic_set(&tx_enabled,!atomic_get(&training) && atomic_get(&wdt_ok) && atomic_get(&ready) &&
         !atomic_get(&safety_pending) && !atomic_get(&tx_enabled));
     irq_unlock(lock);
 }

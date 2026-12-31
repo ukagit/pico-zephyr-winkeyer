@@ -35,7 +35,7 @@ static int wdt_install_timeout(const struct device *d,const struct wdt_timeout_c
 }
 #define wdt_setup(d,o) (fail)
 #define wdt_feed(d,c) (feeds++,fail)
-static int tx_enabled,ready,ptt_down,br_valid_usb,br_lost,cancel,br_armed;
+static int training,tx_enabled,ready,ptt_down,br_valid_usb,br_lost,cancel,br_armed;
 static int local_wpm,connected,first_contact,break_active,weighting,pitch,muted,swapped;
 static struct decoder{int len;} decoder;
 static struct host{int menu,minimum,span,weight,hz,mute,swap,count,tune,open,need,playing;} host;
@@ -49,6 +49,12 @@ int main(void){
     fail=0;ready=0;assert(!safety_start());toggle_tx();assert(!tx_enabled);
     ready=1;fake_now=99;assert(!safety_poll() && !feeds);
     fake_now=100;assert(!safety_poll() && feeds==1);
+    training=1;
+    toggle_tx();assert(!tx_enabled);
+    tx_enabled=1;
+    safe_drive(15,true);safe_drive(16,true);
+    assert(!level[15] && !level[16] && !ptt_down);
+    tx_enabled=training=0;
     for(int i=0;i<3;i++){
         toggle_tx();safe_drive(15,true);safe_drive(16,true);
         assert(level[15] && level[16]);

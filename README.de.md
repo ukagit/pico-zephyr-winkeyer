@@ -497,3 +497,38 @@ Der Quellstand enthält 20 C-Tests für den Entwicklungsrechner. Sie prüfen unt
 ## Lizenz
 
 Eigener Projektcode © 2026 DL2DBG, veröffentlicht unter [Apache-2.0](LICENSE). Für Zephyr und weitere eingebundene Komponenten gelten deren jeweilige Lizenzen. Siehe [NOTICE](NOTICE).
+
+## QSO-Training ab 1.0.2
+
+Ersttest ohne angeschlossenen Sender. Auf der Zephyr-Shell im Leerlauf eingeben.
+Für GP10 den vorhandenen Tiefpass und Audioeingang verwenden.
+
+```text
+cw interface winkey
+cw trainer on
+cw output sine
+cw edge 5
+cw trainer local 700 18 70
+cw trainer remote 850 20 60
+cw trainer status
+cw send "PARIS"
+```
+
+Nach dem Ausklingen am Paddle PARIS geben. Jetzt sollten 700 Hz bei
+18 WPM zu hören sein. Für das nächste QSO im Leerlauf umstellen.
+
+```text
+cw trainer remote 580 17 45
+cw send "PARIS"
+```
+
+Nach Ende der Ausgabe mit `cw trainer off` beenden. TX bleibt aus.
+Im Training sperrt die Firmware GP15 und GP16. Nach Neustart ist der
+Trainer aus. Vor jeder Sitzung Status prüfen. Der Trainer hält beide
+Profile nur im RAM. Die Werte sind Hz (200–1500), WPM (5–60) und
+Pegel (0–100 Prozent). Bei Fehlern erst den Status lesen und im
+Leerlauf erneut setzen. WinKey-Text und Shell-Text verwenden remote,
+Paddle verwendet local. Paddle Echo wird wie bisher vom WinKey-Host
+aktiviert. Das normale Tempo und die normalen Pegel bleiben separat.
+Tonweg, Audio-Hauptschalter und Flanke gelten gemeinsam. Änderungen
+dieser allgemeinen Einstellungen bleiben nach trainer off bestehen.

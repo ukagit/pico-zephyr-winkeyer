@@ -133,6 +133,16 @@ static void sync_settings(const struct host *h)
 static atomic_t shell_letter;
 K_SEM_DEFINE(cmd_ack,0,1);
 static atomic_t cmd_result;
+#include "trainer.h"
+static atomic_t training;
+static atomic_t tr_local=ATOMIC_INIT(TR_LOCAL | (700<<13) | (18<<7) | 70);
+static atomic_t tr_remote=ATOMIC_INIT(TR_REMOTE | (850<<13) | (20<<7) | 60);
+static bool tr_auto;
+static unsigned tr_speed(bool remote)
+{
+    if(!atomic_get(&training) || host.menu) return current_speed();
+    return tr_unpack(atomic_get(remote ? &tr_remote : &tr_local)).wpm;
+}
 #include "safety.inc"
 // Only the main thread touches the parser, including during timed waits.
 static void service_usb(void)
@@ -274,13 +284,15 @@ static void key_output(bool on)
     safe_drive(KEY_PIN,key_level(on,atomic_get(&tx_enabled),
                                            host.menu,atomic_get(&local_tone)));
     if (!center10 && !buzz_ready) return;
-    unsigned hz = atomic_get(&pitch);
+    bool train=atomic_get(&training) && !host.menu;
+    struct tr_profile profile=tr_unpack(atomic_get(tr_auto ? &tr_remote : &tr_local));
+    unsigned hz = train ? profile.hz : (unsigned)atomic_get(&pitch);
     if (host.menu && !hz) hz=700;
-    bool enable = on && hz && (host.menu || !atomic_get(&muted));
+    bool enable = on && hz && (train || host.menu || !atomic_get(&muted));
     unsigned route=effective_route();
-    buzzer(enable && (route & OUT_BUZZ) ? hz : 0,atomic_get(&volume_pct));
+    buzzer(enable && (route & OUT_BUZZ) ? hz : 0,train ? profile.volume : (unsigned)atomic_get(&volume_pct));
     if (!center10) return;
-    unsigned pct=atomic_get(&sine_pct);
+    unsigned pct=train ? profile.volume : (unsigned)atomic_get(&sine_pct);
     bool sine=enable && (route & OUT_SINE) && pct;
     sine_output(sine,hz,pct);
 }
@@ -306,9 +318,14 @@ static void sine_test(void)
     while(keys()) { service_usb(); k_msleep(1); }
 }
 
+static int tr_command(const struct shell *,size_t,char **);
 static int command(const struct shell *sh, size_t argc, char **argv)
 {
     const char *op = argv[1];
+    if(!strcmp(op,"trainer")) return tr_command(sh,argc,argv);
+    if(argc>3) return -EINVAL;
+    if(atomic_get(&training) && (!strcmp(op,"interface") || !strcmp(op,"ptt") ||
+       !strcmp(op,"factoryreset"))) return -EBUSY;
     if (!strcmp(op,"flash") || !strcmp(op,"factoryreset"))
         return flash_command(sh,argc,argv);
     if (strcmp(op,"status")) atomic_set(&oled_activity,1);
@@ -530,7 +547,7 @@ static int command(const struct shell *sh, size_t argc, char **argv)
     }
     return 0;
 }
-SHELL_CMD_ARG_REGISTER(cw, NULL, "help | flash | factoryreset [confirm] | interface winkey/dtr/rts | ptt off/dtr/rts | sinetest | cmd LETTER | oled on/off/SECONDS | status [json] | clear | output off/buzzer/sine/both | sine on/off | edge 0..10 | volume/sinevol 0..100 | breakin | debug on/off/status [json] | mode a/b | tone Hz | speed WPM | send \"TEXT\" | stop", command, 2, 1);
+SHELL_CMD_ARG_REGISTER(cw, NULL, "trainer on/off/status/local/remote | help | flash | factoryreset [confirm] | interface winkey/dtr/rts | ptt off/dtr/rts | sinetest | cmd LETTER | oled on/off/SECONDS | status [json] | clear | output off/buzzer/sine/both | sine on/off | edge 0..10 | volume/sinevol 0..100 | breakin | debug on/off/status [json] | mode a/b | tone Hz | speed WPM | send \"TEXT\" | stop", command, 2, 4);
 
 // Absolute deadlines for the complete sequence, including silent intervals.
 static bool hold(struct timing *t, bool on, unsigned units, unsigned wpm,
@@ -575,6 +592,7 @@ static bool hold(struct timing *t, bool on, unsigned units, unsigned wpm,
 
 #include "commands.inc"
 #include "bridge.inc"
+#include "trainer.inc"
 
 static void check_paddle_pause(void)
 {
@@ -611,7 +629,7 @@ static void manual(unsigned k)
     unsigned mark = next_mark(k, 0), previous = 0;
     struct timing clock = { .end = k_uptime_ticks() };
     while (mark) {
-        unsigned w = atomic_get(&speed);
+        unsigned w = tr_speed(false);
         if (w != previous) clock.remainder = 0;
         previous = w;
         struct memory m = { .mark = mark, .mode_b = atomic_get(&mode_b) };
@@ -641,7 +659,7 @@ static void finish_automatic(void)
         manual(k);
         key_output(false);
         int64_t until = k_uptime_ticks() +
-            k_us_to_ticks_ceil64(4 * dit_us(atomic_get(&speed)));
+            k_us_to_ticks_ceil64(4 * dit_us(tr_speed(false)));
         do {
             service_usb();
             check_paddle_pause();
@@ -662,7 +680,7 @@ static void finish_automatic(void)
 
 static void play(const char *text)
 {
-    unsigned w = atomic_get(&speed), gap = 0;
+    unsigned w = tr_speed(true), gap = 0;
     struct timing clock = { .end = k_uptime_ticks() };
     for (; *text; ++text) {
         if (*text == ' ') {
@@ -685,7 +703,7 @@ static void send_host(void)
     unsigned previous = 0;
     host.playing = true;
     while (host.count && !host.paused && !host.abort && !atomic_get(&cancel)) {
-        unsigned w = atomic_get(&speed);
+        unsigned w = tr_speed(true);
         if (w != previous) clock.remainder = 0;
         previous = w;
         char c = pop_host(&host);
@@ -770,6 +788,11 @@ int main(void)
         panel_poll();
         if (atomic_get(&shell_letter)) {
             int request=atomic_set(&shell_letter,0);
+            if(request>=TR_ON) {
+                atomic_set(&cmd_result,tr_apply(request));
+                k_sem_give(&cmd_ack);
+                continue;
+            }
             if(request==FLASH_INSPECT || request==FLASH_RESET) {
                 int result=flash_execute(request);
                 atomic_set(&cmd_result,result);
@@ -819,7 +842,9 @@ int main(void)
             atomic_clear(&late);
             decoder = (struct decoder){0};
             atomic_clear(&notice);
+            tr_auto=true;
             send_host();
+            tr_auto=false;
             finish_automatic();
             atomic_clear(&active);
             continue;
@@ -829,7 +854,12 @@ int main(void)
             atomic_clear(&late);
             decoder = (struct decoder){0};
             atomic_clear(&notice);
-            if(m.text[0]) play(m.text);
+            if(m.text[0]) {
+                tr_auto=true;
+                play(m.text);
+                key_output(false);
+                tr_auto=false;
+            }
             else sine_test();
             finish_automatic();
             key_output(false);
